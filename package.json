@@ -1,0 +1,12 @@
+{
+  "name": "mortgage-buddy",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Play with mortgage payment strategies: prepay the loan or invest the difference?",
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "start": "python3 -m http.server 8000"
+  },
+  "license": "Apache-2.0"
+}
