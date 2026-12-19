@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mortgage Buddy</title>
+<meta name="claude:search" content="Mortgage Buddy is a calculator for deciding whether spare cash should go to extra mortgage principal or into an index fund like the S&amp;P 500. You enter your loan, monthly extra, expected market return and taxes, then see the breakeven return, net worth over time, simulated market outcomes and a prepay-versus-invest mix explorer. It looks like a cobalt and white engineering datasheet with line charts and a histogram.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="strip">
+  <div class="wrap">
+    <h1>Mortgage Buddy</h1>
+    <p>Pay the mortgage down faster, or invest the difference? Put in your numbers and find your breakpoint.</p>
+  </div>
+</header>
+
+<main class="wrap layout">
+  <form id="inputs" class="panel" autocomplete="off">
+    <div class="presets" role="group" aria-label="Example scenarios">
+      <span>Try</span>
+      <button type="button" data-preset="new">New loan at 6.5%</button>
+      <button type="button" data-preset="low">Locked in at 3%</button>
+      <button type="button" data-preset="mid">12 years in at 7.5%</button>
+    </div>
+
+    <fieldset>
+      <legend>Your mortgage</legend>
+      <label>Balance left <span class="unit">$</span><input id="balance" type="number" inputmode="decimal" min="0" step="1000" value="400000"></label>
+      <label>Interest rate <span class="unit">% a year</span><input id="rate" type="number" inputmode="decimal" min="0" max="25" step="0.125" value="6.5"></label>
+      <label>Years left <span class="unit">years</span><input id="years" type="number" inputmode="decimal" min="1" max="40" step="1" value="30"></label>
+      <p class="note">Monthly principal and interest: <b id="payment">$0</b></p>
+    </fieldset>
+
+    <fieldset>
+      <legend>Your spare cash</legend>
+      <label>Extra each month <span class="unit">$</span><input id="extra" type="number" inputmode="decimal" min="0" step="50" value="500"></label>
+      <label>Lump sum today <span class="unit">$</span><input id="lump" type="number" inputmode="decimal" min="0" step="1000" value="0"></label>
+    </fieldset>
+
+    <fieldset>
+      <legend>Your mix</legend>
+      <label class="range">Share of spare cash to the mortgage <output id="shareOut" for="share">50%</output>
+        <input id="share" type="range" min="0" max="100" step="5" value="50">
+      </label>
+      <p class="note range-ends"><span>All to the market</span><span>All to the mortgage</span></p>
+    </fieldset>
+
+    <fieldset>
+      <legend>The market</legend>
+      <label>Expected return <span class="unit">% a year</span><input id="ret" type="number" inputmode="decimal" min="-10" max="20" step="0.25" value="8"></label>
+      <p class="note">The S&amp;P 500 has compounded at roughly 10% a year since 1926 with dividends, but some decades did far worse. Many planners use 6 to 8%.</p>
+      <label>Ups and downs <span class="unit">% a year</span><input id="vol" type="number" inputmode="decimal" min="0" max="40" step="1" value="16"></label>
+      <p class="note">Volatility: how much a single year typically swings. The S&amp;P 500's is around 15 to 20%.</p>
+    </fieldset>
+
+    <fieldset>
+      <legend>Taxes</legend>
+      <label>Tax on investment gains <span class="unit">%</span><input id="cgt" type="number" inputmode="decimal" min="0" max="50" step="1" value="15"></label>
+      <p class="note">Long-term capital gains rate when you sell. Use 0 for a Roth IRA.</p>
+      <label class="check"><input id="itemize" type="checkbox"> I itemize and deduct mortgage interest</label>
+      <label id="deductRow">Your tax bracket <span class="unit">%</span><input id="bracket" type="number" inputmode="decimal" min="0" max="50" step="1" value="24"></label>
+    </fieldset>
+
+    <fieldset>
+      <legend>Compare</legend>
+      <label class="range">Look at the result after <output id="horizonOut" for="horizon">30 years</output>
+        <input id="horizon" type="range" min="1" max="30" step="1" value="30">
+      </label>
+      <p class="note">Planning to sell or refinance sooner? Slide this to that year.</p>
+    </fieldset>
+  </form>
+
+  <section class="results" aria-live="polite">
+    <h2 id="verdict" class="verdict">Working it out</h2>
+    <p id="verdictSub" class="lede"></p>
+
+    <div class="stats">
+      <div class="stat"><span class="label">Breakeven market return</span><b id="statBe">-</b><span id="statBeSub" class="sub"></span></div>
+      <div class="stat"><span class="label">Debt-free sooner by</span><b id="statSooner">-</b><span id="statSoonerSub" class="sub"></span></div>
+      <div class="stat"><span class="label">Interest saved by prepaying</span><b id="statSaved">-</b><span class="sub">over the whole loan</span></div>
+      <div class="stat"><span class="label">Chance investing wins</span><b id="statChance">-</b><span id="statChanceSub" class="sub"></span></div>
+    </div>
+
+    <article class="card">
+      <h3>The breakpoint: how much investing beats prepaying, at each market return</h3>
+      <p class="sub">Above the line, putting all the spare cash in the market leaves you richer. Below it, paying down the mortgage does. The dashed line is where they tie.</p>
+      <div id="chartBreak" class="chart"></div>
+    </article>
+
+    <article class="card">
+      <h3>Who is ahead, year by year, if the market returns <span id="retLabel">8%</span> every year</h3>
+      <p class="sub">Each line is how much more net worth (investments after tax, minus what you owe) a plan has than putting all spare cash on the mortgage. Every plan spends the same cash each month; once the loan is cleared, the whole payment goes to the market. Hover for each plan's net worth; the table below has them all.</p>
+      <div id="chartTime" class="chart"></div>
+      <div class="legend" id="legendTime"></div>
+    </article>
+
+    <article class="card">
+      <h3>Markets are bumpy: the head-to-head across <span id="simCount">1,000</span> simulated markets</h3>
+      <p class="sub">Each bar counts simulated market histories by how far ahead investing finished compared with prepaying. Same average return, different luck.</p>
+      <div id="chartRisk" class="chart"></div>
+      <div class="legend">
+        <span><i class="swatch" style="background:var(--s1)"></i>Investing finished ahead</span>
+        <span><i class="swatch" style="background:var(--s2)"></i>Prepaying finished ahead</span>
+      </div>
+    </article>
+
+    <article class="card">
+      <h3>Finding your mix: typical outcome against a bad market</h3>
+      <p class="sub">Net worth at the end for every split of your spare cash. Investing more raises the typical result; prepaying more protects you when markets disappoint. Your mix is marked.</p>
+      <div id="chartMix" class="chart"></div>
+      <div class="legend">
+        <span><i class="line-key" style="background:var(--s4)"></i>Typical market (median)</span>
+        <span><i class="line-key" style="background:var(--s5)"></i>Bad market (worst 1 in 10)</span>
+      </div>
+    </article>
+
+    <details class="card">
+      <summary>Year by year table</summary>
+      <div class="scroll">
+        <table id="table" class="num">
+          <thead><tr><th>Year</th><th>All to mortgage: owed</th><th>All to mortgage: net worth</th><th>All to market: owed</th><th>All to market: net worth</th><th>Your mix: net worth</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </details>
+
+    <article class="card how">
+      <h3>How this works</h3>
+      <ul>
+        <li>Each month you spend the same amount in every plan: your regular payment plus your spare cash. The plans differ only in where the spare cash goes.</li>
+        <li>When a plan pays the loan off early, the full monthly amount (old payment plus extra) goes into the market until the comparison date. Without this, prepaying would look worse than it is.</li>
+        <li>Net worth is investments minus the gains tax you would owe on selling, minus the loan balance still owed.</li>
+        <li>With no taxes, the breakeven is simply your mortgage rate. Tax on gains raises the bar for investing; deducting mortgage interest lowers it, because each dollar of interest costs you less.</li>
+        <li>Deducting interest only helps if your itemized deductions beat the standard deduction. If you are not sure, leave it off. Tax refunds from the deduction are assumed to be invested.</li>
+        <li>The simulated markets draw random monthly returns around your expected return and volatility. They ignore fees, dividend taxes along the way, inflation, PMI and emergency savings, which all matter in real life.</li>
+        <li>Paying off a mortgage is a guaranteed return; the market is not. Liquidity counts too: invested money can be sold, prepaid principal is locked in the house.</li>
+      </ul>
+      <p class="sub">An educational tool, not financial advice.</p>
+    </article>
+  </section>
+</main>
+
+<script type="module" src="src/app.js"></script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
